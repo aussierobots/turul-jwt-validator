@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ["0.3.x"]
+
+permissions:
+  contents: read
+
+env:
+  MSRV: "1.88.0"
+
+jobs:
+  msrv:
+    name: MSRV (${{ matrix.feature }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        feature: [aws_lc_rs, rust_crypto, detached_aws_lc_rs, detached_rust_crypto]
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install "$MSRV" --profile minimal --component clippy
+      - run: cargo "+$MSRV" test --locked --no-default-features --features ${{ matrix.feature }}
+      - run: cargo "+$MSRV" clippy --locked --all-targets --no-default-features --features ${{ matrix.feature }} -- -D warnings -A clippy::collapsible_if
+
+  lint:
+    name: fmt and docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install "$MSRV" --profile minimal --component rustfmt
+      - run: cargo "+$MSRV" fmt --check
+      - run: cargo "+$MSRV" doc --locked --no-deps --no-default-features --features aws_lc_rs,detached_aws_lc_rs
+        env:
+          RUSTDOCFLAGS: -D warnings

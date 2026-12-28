@@ -9,10 +9,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **Security:** `JwtValidator` accepted a signed token whose header has a `crit`
-  parameter, without enforcing the extension it names. RFC 7515 §4.1.11 requires
-  rejecting it. Every token with `crit` now returns `InvalidToken`: this crate
-  implements no critical extension. No API change; `jsonwebtoken` stays on `11`.
-  Regression test: `critical_header_rejected`.
+  array, without enforcing the extensions it names. RFC 7515 §4.1.11 requires
+  rejecting it. Every token with a `crit` array now returns `InvalidToken`: this
+  crate implements no critical extension. A `crit` of any other type still returns
+  `DecodingError`, except `null`, which names no extension and is treated as absent.
+  No API change; `jsonwebtoken` stays on `11`. Regression test:
+  `critical_header_rejected`.
+- `rust-version` is 1.88 (was 1.85). `jsonwebtoken` 11.1 already required 1.88, so
+  the previous value was wrong.
+
+### Added
+
+- CI on the `0.3.x` branch: tests and clippy on Rust 1.88 for each backend feature.
 
 ## [0.3.6] — 2026-11-18
 

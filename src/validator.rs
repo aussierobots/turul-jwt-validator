@@ -262,7 +262,7 @@ impl JwtValidator {
     /// - [`UnsupportedAlgorithm`](JwtValidationError::UnsupportedAlgorithm) if the header
     ///   algorithm differs from the algorithm the JWKS key advertises.
     /// - [`InvalidToken`](JwtValidationError::InvalidToken) if the signature is invalid,
-    ///   the token is malformed, or the header has a `crit` parameter.
+    ///   the token is malformed, or the header has a `crit` array.
     /// - A required claim is missing. All required claims are checked together, in no fixed
     ///   order: [`InvalidToken`](JwtValidationError::InvalidToken) for `exp`,
     ///   [`InvalidAudience`](JwtValidationError::InvalidAudience) for `aud`, and

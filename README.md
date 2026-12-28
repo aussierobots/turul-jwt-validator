@@ -128,7 +128,7 @@ the pin once `cargo-zigbuild` announces 0.16 compatibility.
 
 ## Compatibility
 
-- **MSRV**: Rust 1.85 (`rust-version` in `Cargo.toml`).
+- **MSRV**: Rust 1.88 (`rust-version` in `Cargo.toml`).
 - **Edition**: 2024.
 - **Semver policy**: this is a `0.x` crate. Minor bumps (`0.1.x` →
   `0.2.0`) may introduce breaking changes; patch bumps are additive or
