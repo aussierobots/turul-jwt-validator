@@ -27,8 +27,9 @@ Release 0.3.7 from the `0.3.x` branch with the fix for defect 1 only.
 
 - It rejects every token whose header has a `crit` array, with `InvalidToken`. This
   crate implements no critical extension. In both releases a `crit` of any other type
-  is a `DecodingError`, except `null`, which names no extension and is treated as absent. 0.4.0 differs in one case: it accepts
-  `crit: ["b64"]` with `b64: true`, which changes nothing about the token.
+  is a `DecodingError`, except `null`, which names no extension and is treated as absent.
+  0.4.0 differs in one case: it accepts `crit: ["b64"]` with `b64: true`, which changes
+  nothing about the token.
 - The public API is unchanged and `jsonwebtoken` stays on 11.
 - Defect 2 is fixed in 0.4.0 only. It has no known exploit, and in a patch release the
   fix could stop consumers whose issuer publishes a wrong `alg`.

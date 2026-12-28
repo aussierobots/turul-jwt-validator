@@ -18,9 +18,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `crit` extension; 0.3.6 accepted it. A malformed `crit`, `b64: false` and a
   non-boolean `b64` are rejected too. These return `InvalidToken`, or
   `DecodingError` when `crit` is not an array of strings. `crit: null` names no
-  extension and is treated as absent. The `detached` API
-  already rejected every `crit` and `b64`.
-
+  extension and is treated as absent. The `detached` API already rejected every
+  `crit` and `b64`.
 - **Security:** a JWKS key whose `alg` is unsupported, or contradicts its `kty` or
   `crv`, is skipped. Before, an RSA key marked `PS256` or `RSA-OAEP` was used as
   RS256, and an EC key's `alg` was ignored. A key with no `alg` still gets the
