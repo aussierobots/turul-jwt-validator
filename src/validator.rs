@@ -1,15 +1,49 @@
 //! JWT validation against a cached, rate-limited JWKS.
 //!
-//! Provides [`JwtValidator`], its [`TokenClaims`] output, and the
-//! [`JwtValidationError`] and [`JwksFetchErrorKind`] error types.
+//! Provides [`JwtValidator`], the [`Algorithm`]s it accepts, its
+//! [`TokenClaims`] output, and the [`JwtValidationError`] and
+//! [`JwksFetchErrorKind`] error types.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
+use jsonwebtoken::{DecodingKey, Validation, decode, decode_header};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 use tracing::{debug, warn};
+
+/// Signature algorithms [`JwtValidator`] can verify.
+///
+/// Symmetric (HMAC) algorithms are absent by design: a JWKS publishes public keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Algorithm {
+    /// RSASSA-PKCS1-v1_5 with SHA-256.
+    RS256,
+    /// RSASSA-PKCS1-v1_5 with SHA-384.
+    RS384,
+    /// RSASSA-PKCS1-v1_5 with SHA-512.
+    RS512,
+    /// ECDSA over P-256 with SHA-256.
+    ES256,
+    /// ECDSA over P-384 with SHA-384.
+    ES384,
+}
+
+impl Algorithm {
+    /// Maps a token header's algorithm; `None` if this crate cannot verify it.
+    // Not a `From`/`TryFrom` impl: that would put a jsonwebtoken type in the public API.
+    fn from_header(alg: jsonwebtoken::Algorithm) -> Option<Self> {
+        match alg {
+            jsonwebtoken::Algorithm::RS256 => Some(Self::RS256),
+            jsonwebtoken::Algorithm::RS384 => Some(Self::RS384),
+            jsonwebtoken::Algorithm::RS512 => Some(Self::RS512),
+            jsonwebtoken::Algorithm::ES256 => Some(Self::ES256),
+            jsonwebtoken::Algorithm::ES384 => Some(Self::ES384),
+            _ => None,
+        }
+    }
+}
 
 /// Errors from JWT validation.
 #[derive(Debug, thiserror::Error)]
@@ -28,7 +62,7 @@ pub enum JwtValidationError {
     /// The token's `iss` claim is missing or does not match the configured issuer.
     #[error("Invalid issuer")]
     InvalidIssuer,
-    /// The token's algorithm is not allowed, or differs from the algorithm the JWKS key advertises.
+    /// The token's algorithm is not allowed, or differs from the JWKS key's algorithm.
     #[error("Unsupported algorithm: {0}")]
     UnsupportedAlgorithm(String),
     /// Fetching the JWKS failed.
@@ -109,6 +143,23 @@ struct JwkKey {
     crv: Option<String>,
     x: Option<String>,
     y: Option<String>,
+}
+
+impl JwkKey {
+    /// Returns the one algorithm this key may verify, or `None` if the key is
+    /// unusable. An absent `alg` takes the default for the key type; an `alg`
+    /// that is unsupported or contradicts `kty` or `crv` is never replaced by
+    /// that default (RFC 8725 §3.1).
+    fn algorithm(&self) -> Option<Algorithm> {
+        match (self.kty.as_str(), self.crv.as_deref(), self.alg.as_deref()) {
+            ("RSA", _, None | Some("RS256")) => Some(Algorithm::RS256),
+            ("RSA", _, Some("RS384")) => Some(Algorithm::RS384),
+            ("RSA", _, Some("RS512")) => Some(Algorithm::RS512),
+            ("EC", Some("P-256"), None | Some("ES256")) => Some(Algorithm::ES256),
+            ("EC", Some("P-384"), None | Some("ES384")) => Some(Algorithm::ES384),
+            _ => None,
+        }
+    }
 }
 
 struct CachedJwks {
@@ -193,6 +244,13 @@ impl JwtValidator {
     }
 
     /// Replaces the set of algorithms a token may use.
+    ///
+    /// ```
+    /// use turul_jwt_validator::{Algorithm, JwtValidator};
+    ///
+    /// let validator = JwtValidator::new("https://auth.example.com/jwks.json", "my-audience")
+    ///     .with_algorithms(vec![Algorithm::RS256, Algorithm::ES384]);
+    /// ```
     pub fn with_algorithms(mut self, algorithms: Vec<Algorithm>) -> Self {
         self.allowed_algorithms = algorithms;
         self
@@ -260,9 +318,9 @@ impl JwtValidator {
     /// - [`KeyNotFound`](JwtValidationError::KeyNotFound) if no key matches the token's
     ///   `kid` (`"default"` when absent) after the refresh.
     /// - [`UnsupportedAlgorithm`](JwtValidationError::UnsupportedAlgorithm) if the header
-    ///   algorithm differs from the algorithm the JWKS key advertises.
-    /// - [`InvalidToken`](JwtValidationError::InvalidToken) if the signature is invalid or
-    ///   the token is malformed.
+    ///   algorithm differs from the JWKS key's: its `alg`, or the default for its key type.
+    /// - [`InvalidToken`](JwtValidationError::InvalidToken) if the signature is invalid,
+    ///   the token is malformed, or the header has an unsupported `crit` or `b64` value.
     /// - A required claim is missing. All required claims are checked together, in no fixed
     ///   order: [`InvalidToken`](JwtValidationError::InvalidToken) for `exp`,
     ///   [`InvalidAudience`](JwtValidationError::InvalidAudience) for `aud`, and
@@ -278,22 +336,18 @@ impl JwtValidator {
         let header = decode_header(token)
             .map_err(|e| JwtValidationError::DecodingError(format!("Invalid JWT header: {e}")))?;
 
-        if !self.allowed_algorithms.contains(&header.alg) {
-            return Err(JwtValidationError::UnsupportedAlgorithm(format!(
-                "{:?}",
-                header.alg
-            )));
-        }
+        let alg = Algorithm::from_header(header.alg)
+            .filter(|alg| self.allowed_algorithms.contains(alg))
+            .ok_or_else(|| JwtValidationError::UnsupportedAlgorithm(format!("{:?}", header.alg)))?;
 
         let kid = header.kid.as_deref().unwrap_or("default").to_string();
         let (key, jwks_alg) = self.get_decoding_key(&kid).await?;
 
         // The header's alg must match the key's own alg, so a token cannot pick
         // the algorithm a key is verified under (algorithm confusion).
-        if header.alg != jwks_alg {
+        if alg != jwks_alg {
             return Err(JwtValidationError::UnsupportedAlgorithm(format!(
-                "Token uses {:?} but JWKS key '{kid}' advertises {:?}",
-                header.alg, jwks_alg
+                "Token uses {alg:?} but JWKS key '{kid}' is for {jwks_alg:?}"
             )));
         }
 
@@ -344,14 +398,14 @@ impl JwtValidator {
         // instead of being trusted indefinitely.
         {
             let cache = self.cached_jwks.read().await;
-            if let Some(ref cached) = *cache {
-                if let Some((key, alg)) = cached.keys.get(kid) {
-                    let past_max_age = self
-                        .max_age
-                        .is_some_and(|max_age| cached.last_refresh_at.elapsed() >= max_age);
-                    if !past_max_age {
-                        return Ok((key.clone(), *alg));
-                    }
+            if let Some(ref cached) = *cache
+                && let Some((key, alg)) = cached.keys.get(kid)
+            {
+                let past_max_age = self
+                    .max_age
+                    .is_some_and(|max_age| cached.last_refresh_at.elapsed() >= max_age);
+                if !past_max_age {
+                    return Ok((key.clone(), *alg));
                 }
             }
         }
@@ -362,10 +416,10 @@ impl JwtValidator {
 
         // Re-check without the max_age test: a refresh skipped by the rate limit must still serve the cached key.
         let cache = self.cached_jwks.read().await;
-        if let Some(ref cached) = *cache {
-            if let Some((key, alg)) = cached.keys.get(kid) {
-                return Ok((key.clone(), *alg));
-            }
+        if let Some(ref cached) = *cache
+            && let Some((key, alg)) = cached.keys.get(kid)
+        {
+            return Ok((key.clone(), *alg));
         }
 
         Err(JwtValidationError::KeyNotFound(kid.to_string()))
@@ -375,11 +429,11 @@ impl JwtValidator {
         // Skip the fetch inside refresh_interval so unknown-kid tokens cannot force unbounded refetches.
         {
             let cache = self.cached_jwks.read().await;
-            if let Some(ref cached) = *cache {
-                if cached.last_refresh_at.elapsed() < self.refresh_interval {
-                    debug!("JWKS refresh rate-limited, skipping");
-                    return Ok(());
-                }
+            if let Some(ref cached) = *cache
+                && cached.last_refresh_at.elapsed() < self.refresh_interval
+            {
+                debug!("JWKS refresh rate-limited, skipping");
+                return Ok(());
             }
         }
 
@@ -396,14 +450,14 @@ impl JwtValidator {
             }
             Err(err) => {
                 let cache = self.cached_jwks.read().await;
-                if let Some(ref cached) = *cache {
-                    if cached.last_refresh_at.elapsed() <= self.stale_window {
-                        warn!(
-                            "JWKS refresh failed ({err}); serving stale cache (age {:?}, within stale window)",
-                            cached.last_refresh_at.elapsed()
-                        );
-                        return Ok(());
-                    }
+                if let Some(ref cached) = *cache
+                    && cached.last_refresh_at.elapsed() <= self.stale_window
+                {
+                    warn!(
+                        "JWKS refresh failed ({err}); serving stale cache (age {:?}, within stale window)",
+                        cached.last_refresh_at.elapsed()
+                    );
+                    return Ok(());
                 }
                 Err(err)
             }
@@ -498,46 +552,27 @@ impl JwtValidator {
         for key in &jwks.keys {
             let kid = key.kid.clone().unwrap_or_else(|| "default".to_string());
 
-            match key.kty.as_str() {
-                "RSA" => {
-                    if let (Some(n), Some(e)) = (&key.n, &key.e) {
-                        match DecodingKey::from_rsa_components(n, e) {
-                            Ok(decoding_key) => {
-                                let alg = key
-                                    .alg
-                                    .as_deref()
-                                    .and_then(|a| match a {
-                                        "RS256" => Some(Algorithm::RS256),
-                                        "RS384" => Some(Algorithm::RS384),
-                                        "RS512" => Some(Algorithm::RS512),
-                                        _ => None,
-                                    })
-                                    .unwrap_or(Algorithm::RS256);
-                                keys.insert(kid, (decoding_key, alg));
-                            }
-                            Err(e) => warn!("Failed to parse RSA key: {e}"),
-                        }
-                    }
+            let Some(alg) = key.algorithm() else {
+                warn!(
+                    "Skipping JWKS key '{kid}': unsupported or inconsistent kty={}, crv={:?}, alg={:?}",
+                    key.kty, key.crv, key.alg
+                );
+                continue;
+            };
+
+            let decoding_key = match (key.kty.as_str(), &key.n, &key.e, &key.x, &key.y) {
+                ("RSA", Some(n), Some(e), _, _) => DecodingKey::from_rsa_components(n, e),
+                ("EC", _, _, Some(x), Some(y)) => DecodingKey::from_ec_components(x, y),
+                _ => {
+                    warn!("Skipping JWKS key '{kid}': missing key parameters");
+                    continue;
                 }
-                "EC" => {
-                    if let (Some(x), Some(y), Some(crv)) = (&key.x, &key.y, &key.crv) {
-                        match DecodingKey::from_ec_components(x, y) {
-                            Ok(decoding_key) => {
-                                let alg = match crv.as_str() {
-                                    "P-256" => Algorithm::ES256,
-                                    "P-384" => Algorithm::ES384,
-                                    _ => {
-                                        warn!("Unsupported EC curve: {crv}");
-                                        continue;
-                                    }
-                                };
-                                keys.insert(kid, (decoding_key, alg));
-                            }
-                            Err(e) => warn!("Failed to parse EC key: {e}"),
-                        }
-                    }
+            };
+            match decoding_key {
+                Ok(decoding_key) => {
+                    keys.insert(kid, (decoding_key, alg));
                 }
-                other => debug!("Skipping unsupported key type: {other}"),
+                Err(e) => warn!("Skipping JWKS key '{kid}': {e}"),
             }
         }
 
@@ -631,6 +666,43 @@ mod tests {
                 ..
             } => assert_eq!(code, 503),
             other => panic!("expected HttpStatus(503), got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn jwk_algorithm_never_overrides_explicit_metadata() {
+        use Algorithm::*;
+        for (kty, crv, alg, expected) in [
+            // Missing `alg`: the default for the key type.
+            ("RSA", None, None, Some(RS256)),
+            ("EC", Some("P-256"), None, Some(ES256)),
+            ("EC", Some("P-384"), None, Some(ES384)),
+            // Consistent `alg`.
+            ("RSA", None, Some("RS256"), Some(RS256)),
+            ("RSA", None, Some("RS384"), Some(RS384)),
+            ("RSA", None, Some("RS512"), Some(RS512)),
+            ("EC", Some("P-256"), Some("ES256"), Some(ES256)),
+            ("EC", Some("P-384"), Some("ES384"), Some(ES384)),
+            // Unsupported `alg`.
+            ("RSA", None, Some("PS256"), None),
+            ("RSA", None, Some("RSA-OAEP"), None),
+            ("RSA", None, Some("rs256"), None),
+            ("RSA", None, Some(""), None),
+            ("EC", Some("P-256"), Some("ECDH-ES"), None),
+            // `alg` contradicts `kty` or `crv`.
+            ("RSA", None, Some("ES256"), None),
+            ("EC", Some("P-256"), Some("RS256"), None),
+            ("EC", Some("P-256"), Some("ES384"), None),
+            ("EC", Some("P-384"), Some("ES256"), None),
+            // Unsupported or missing curve, unsupported key type.
+            ("EC", Some("P-521"), None, None),
+            ("EC", None, Some("ES256"), None),
+            ("oct", None, Some("HS256"), None),
+        ] {
+            let key: JwkKey =
+                serde_json::from_value(serde_json::json!({ "kty": kty, "crv": crv, "alg": alg }))
+                    .unwrap();
+            assert_eq!(key.algorithm(), expected, "{kty} {crv:?} {alg:?}");
         }
     }
 

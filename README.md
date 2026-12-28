@@ -26,19 +26,23 @@ needs to verify bearer tokens against a JWKS endpoint.
     (`cargo test --no-default-features --features rust_crypto`).
   - **Default allowlist:** `RS256`, `ES256`. Both exercised by the
     integration suite under both backends.
-  - **Opt-in via `.with_algorithms(...)`:** `RS384`, `RS512`, `ES384`.
-    Code paths exist and the JWKS parser accepts them, but integration
-    coverage is RS256 + ES256 only. Adopters that enable the extras
-    should extend the test matrix in their own project.
+  - **Opt-in via `.with_algorithms(...)`:** `RS384`, `RS512`, `ES384`, named
+    by this crate's own `Algorithm` enum. Covered by the integration suite
+    under both backends.
 - JWKS fetched over HTTPS with an in-memory cache, a configurable
   refresh interval, and automatic refetch on `kid` cache miss.
 - Audience and issuer claim enforcement.
 - Expiration (`exp`) validation.
+- Rejection of unknown critical header extensions (`crit`, RFC 7515) and of
+  unencoded payloads (`b64: false`, RFC 7797).
 - Extra-claims extraction via `serde_json::Value`.
 - Cross-check: the token's `alg` header must match the
   JWKS-advertised `alg` for the matching `kid`. This blocks
   algorithm-confusion attacks where a caller submits an HS256
   token using a public key as the HMAC secret.
+- JWKS keys whose `alg` is unsupported, or contradicts `kty` or `crv`, are
+  skipped. A key with no `alg` gets the default for its type: `RS256` for RSA,
+  `ES256` for P-256, `ES384` for P-384.
 
 ### Resilience (opt-in)
 
@@ -128,8 +132,11 @@ the pin once `cargo-zigbuild` announces 0.16 compatibility.
 
 ## Compatibility
 
-- **MSRV**: Rust 1.85 (`rust-version` in `Cargo.toml`).
+- **MSRV**: Rust 1.88 (`rust-version` in `Cargo.toml`).
 - **Edition**: 2024.
+- **`jsonwebtoken`**: an internal dependency; no public item uses its types, so
+  you need it only if you use it directly. Upgrading from 0.3.x: see the
+  [migration steps](CHANGELOG.md#migrating-from-03x).
 - **Semver policy**: this is a `0.x` crate. Minor bumps (`0.1.x` →
   `0.2.0`) may introduce breaking changes; patch bumps are additive or
   bug-fix only.
