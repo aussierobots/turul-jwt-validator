@@ -1,8 +1,8 @@
 [package]
 name = "turul-jwt-validator"
-version = "0.3.6"
+version = "0.4.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 authors = ["Nick Hortovanyi <nick@aussierobots.com.au>"]
 license = "MIT OR Apache-2.0"
 description = "Generic JWT validator with JWKS caching and kid-miss refresh"
@@ -33,7 +33,7 @@ no-default-features = true
 features = ["aws_lc_rs", "detached_aws_lc_rs"]
 
 [dependencies]
-jsonwebtoken = { version = "11", default-features = false, features = ["use_pem"] }
+jsonwebtoken = { version = "12", default-features = false, features = ["use_pem"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"], optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

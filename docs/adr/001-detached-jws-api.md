@@ -14,7 +14,7 @@ manifests (AI Catalog spec rev 2026-11-10, "Signed Payload and JWS Construction"
 caller-supplied public JWK. There are no JWT claims, no JWKS URL and no network
 access involved. `JwtValidator` cannot express this.
 
-Verified against `jsonwebtoken` 11.1.0:
+Verified against `jsonwebtoken` 12.0.0:
 
 - `jsonwebtoken::crypto::sign(message, key, alg)` and
   `crypto::verify(signature_b64, message, key, alg)` are public and take raw
@@ -24,7 +24,8 @@ Verified against `jsonwebtoken` 11.1.0:
 - `DecodingKey::from_ec_components` does not check that the point lies on P-256.
   The crate checks it with `p256`.
 - `jsonwebtoken` panics at runtime if both of its crypto backends are enabled
-  (`crypto/mod.rs:124`). See Open decision 1.
+  and no provider is installed (`CryptoProvider::get_default`). See Resolved
+  behaviour decision 1.
 
 Constraints:
 
@@ -148,3 +149,5 @@ Each gate must pass with one backend enabled at a time.
   inspect and verify for every header rule.
 - 2026-11-17 — Accepted. All gates pass on both backends; Opus pre-release
   re-review found no defects. Released as 0.3.4.
+- 2026-12-29 — `jsonwebtoken` 11 → 12. Context facts re-verified against 12.0.0;
+  no change to the detached API, its policy or its errors. Version 0.4.0.

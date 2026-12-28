@@ -431,7 +431,7 @@ async fn unsupported_algorithm_rejected() {
     );
 
     // Craft an HS256 token — not in the default allowlist [RS256, ES256].
-    let hs_key = EncodingKey::from_secret(b"any-secret");
+    let hs_key = EncodingKey::from_secret(b"any-secret").unwrap();
     let mut header = Header::new(Algorithm::HS256);
     header.kid = Some("any-kid".into());
     let claims = json!({
@@ -512,4 +512,147 @@ async fn missing_issuer_claim_rejected() {
         matches!(err, turul_jwt_validator::JwtValidationError::InvalidIssuer),
         "Expected InvalidIssuer for missing iss, got: {err:?}"
     );
+}
+
+// =========================================================
+// Wrongly typed audience claim → rejected
+// =========================================================
+
+#[tokio::test]
+async fn non_string_audience_claim_rejected() {
+    let (pem, jwks) = generate_rsa_keypair("key-bad-aud");
+    let server = setup_jwks_server(&jwks).await;
+
+    let validator = JwtValidator::new(
+        format!("{}/{}", server.uri(), ".well-known/jwks.json"),
+        "expected-audience",
+    )
+    .with_refresh_interval(Duration::from_millis(100));
+
+    // Valid signature and exp, but `aud` is neither a string nor an array of strings.
+    let claims = json!({
+        "sub": "user",
+        "aud": 1234,
+        "exp": now_epoch() + 3600,
+    });
+
+    let token = sign_token(&pem, "key-bad-aud", &claims);
+    let err = validator.validate(&token).await.unwrap_err();
+    assert!(
+        matches!(
+            err,
+            turul_jwt_validator::JwtValidationError::InvalidAudience
+        ),
+        "Expected InvalidAudience for non-string aud, got: {err:?}"
+    );
+}
+
+// =========================================================
+// Audience array: accepted only when it contains the configured audience
+// =========================================================
+
+#[tokio::test]
+async fn audience_array_must_contain_configured_audience() {
+    let (pem, jwks) = generate_rsa_keypair("key-aud-array");
+    let server = setup_jwks_server(&jwks).await;
+    let validator = JwtValidator::new(
+        format!("{}/{}", server.uri(), ".well-known/jwks.json"),
+        "expected-audience",
+    );
+
+    let token = |aud: serde_json::Value| {
+        let claims = json!({ "sub": "user", "aud": aud, "exp": now_epoch() + 3600 });
+        sign_token(&pem, "key-aud-array", &claims)
+    };
+
+    let accepted = token(json!(["other", "expected-audience"]));
+    assert_eq!(validator.validate(&accepted).await.unwrap().sub, "user");
+
+    for aud in [json!(["other"]), json!([])] {
+        let err = validator.validate(&token(aud.clone())).await.unwrap_err();
+        assert!(
+            matches!(
+                err,
+                turul_jwt_validator::JwtValidationError::InvalidAudience
+            ),
+            "Expected InvalidAudience for aud {aud}, got: {err:?}"
+        );
+    }
+}
+
+// =========================================================
+// `crit` and `b64` header parameters (RFC 7515 §4.1.11, RFC 7797)
+// =========================================================
+
+/// Signs `claims` under an RS256 header with `params` merged in, bypassing
+/// `jsonwebtoken::Header` so malformed parameters can be produced.
+fn sign_with_header_params(
+    private_pem: &str,
+    kid: &str,
+    params: &serde_json::Value,
+    claims: &serde_json::Value,
+) -> String {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
+
+    let mut header = json!({ "alg": "RS256", "typ": "JWT", "kid": kid });
+    for (name, value) in params.as_object().unwrap() {
+        header[name] = value.clone();
+    }
+    let input = format!(
+        "{}.{}",
+        B64.encode(header.to_string()),
+        B64.encode(claims.to_string())
+    );
+    let key = EncodingKey::from_rsa_pem(private_pem.as_bytes()).unwrap();
+    let signature = jsonwebtoken::crypto::sign(input.as_bytes(), &key, Algorithm::RS256).unwrap();
+    format!("{input}.{signature}")
+}
+
+#[tokio::test]
+async fn crit_and_b64_header_params_enforced() {
+    use turul_jwt_validator::JwtValidationError::{DecodingError, InvalidToken};
+
+    let (pem, jwks) = generate_rsa_keypair("key-crit");
+    let server = setup_jwks_server(&jwks).await;
+    let validator = JwtValidator::new(
+        format!("{}/{}", server.uri(), ".well-known/jwks.json"),
+        "expected-audience",
+    );
+    let claims = json!({
+        "sub": "user",
+        "aud": "expected-audience",
+        "exp": now_epoch() + 3600,
+    });
+    let token =
+        |params: &serde_json::Value| sign_with_header_params(&pem, "key-crit", params, &claims);
+
+    // `b64: true` is the RFC 7797 default, so it changes nothing.
+    for params in [
+        json!({}),
+        json!({ "b64": true }),
+        json!({ "b64": true, "crit": ["b64"] }),
+    ] {
+        let result = validator.validate(&token(&params)).await;
+        assert!(result.is_ok(), "{params} should be accepted: {result:?}");
+    }
+
+    for params in [
+        json!({ "crit": ["unknown"], "unknown": 1 }),
+        json!({ "crit": ["b64", "unknown"], "b64": true, "unknown": 1 }),
+        json!({ "crit": [] }),
+        json!({ "crit": ["b64"] }),
+        json!({ "crit": ["b64", "b64"], "b64": true }),
+        json!({ "b64": false }),
+        json!({ "b64": false, "crit": ["b64"] }),
+        json!({ "b64": "true" }),
+    ] {
+        let err = validator.validate(&token(&params)).await.unwrap_err();
+        assert!(matches!(err, InvalidToken(_)), "{params}: got {err:?}");
+    }
+
+    // A `crit` that is not an array of strings fails header decoding.
+    for params in [json!({ "crit": "b64" }), json!({ "crit": [1] })] {
+        let err = validator.validate(&token(&params)).await.unwrap_err();
+        assert!(matches!(err, DecodingError(_)), "{params}: got {err:?}");
+    }
 }

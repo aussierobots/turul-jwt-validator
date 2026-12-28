@@ -4,6 +4,33 @@ All notable changes to this crate are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] — 2026-12-29
+
+### Changed
+
+- **Breaking:** `jsonwebtoken` `11` → `12`. `JwtValidator::with_algorithms` takes
+  `jsonwebtoken::Algorithm`, so callers must pass the type from version 12.
+- **Breaking:** `rust-version` is now 1.88 (was 1.85). `jsonwebtoken` 11.1 already
+  required 1.88, so the previous value was wrong.
+- **Security:** `JwtValidator` rejects a signed token whose header names an unknown
+  `crit` extension; 0.3.6 accepted it. A malformed `crit`, `b64: false` and a
+  non-boolean `b64` are rejected too. These return `InvalidToken`, or
+  `DecodingError` when `crit` is not an array of strings. The `detached` API
+  already rejected every `crit` and `b64`.
+
+### Added
+
+- CI: tests on Rust 1.88 for each backend feature, plus clippy, rustfmt and rustdoc.
+
+### Migrating from 0.3.x
+
+1. Use Rust 1.88 or later.
+2. Set `turul-jwt-validator = "0.4"`.
+3. If you call `with_algorithms`, or use `jsonwebtoken` directly, move it to `"12"`
+   in the same change. Version 12 makes `EncodingKey::from_secret` and
+   `DecodingKey::from_secret` return a `Result` and reject empty secrets.
+4. If your issuer sends `crit` or `b64: false`, those tokens are now rejected.
+
 ## [0.3.6] — 2026-11-18
 
 ### Changed

@@ -261,8 +261,8 @@ impl JwtValidator {
     ///   `kid` (`"default"` when absent) after the refresh.
     /// - [`UnsupportedAlgorithm`](JwtValidationError::UnsupportedAlgorithm) if the header
     ///   algorithm differs from the algorithm the JWKS key advertises.
-    /// - [`InvalidToken`](JwtValidationError::InvalidToken) if the signature is invalid or
-    ///   the token is malformed.
+    /// - [`InvalidToken`](JwtValidationError::InvalidToken) if the signature is invalid,
+    ///   the token is malformed, or the header has an unsupported `crit` or `b64` value.
     /// - A required claim is missing. All required claims are checked together, in no fixed
     ///   order: [`InvalidToken`](JwtValidationError::InvalidToken) for `exp`,
     ///   [`InvalidAudience`](JwtValidationError::InvalidAudience) for `aud`, and
@@ -344,14 +344,14 @@ impl JwtValidator {
         // instead of being trusted indefinitely.
         {
             let cache = self.cached_jwks.read().await;
-            if let Some(ref cached) = *cache {
-                if let Some((key, alg)) = cached.keys.get(kid) {
-                    let past_max_age = self
-                        .max_age
-                        .is_some_and(|max_age| cached.last_refresh_at.elapsed() >= max_age);
-                    if !past_max_age {
-                        return Ok((key.clone(), *alg));
-                    }
+            if let Some(ref cached) = *cache
+                && let Some((key, alg)) = cached.keys.get(kid)
+            {
+                let past_max_age = self
+                    .max_age
+                    .is_some_and(|max_age| cached.last_refresh_at.elapsed() >= max_age);
+                if !past_max_age {
+                    return Ok((key.clone(), *alg));
                 }
             }
         }
@@ -362,10 +362,10 @@ impl JwtValidator {
 
         // Re-check without the max_age test: a refresh skipped by the rate limit must still serve the cached key.
         let cache = self.cached_jwks.read().await;
-        if let Some(ref cached) = *cache {
-            if let Some((key, alg)) = cached.keys.get(kid) {
-                return Ok((key.clone(), *alg));
-            }
+        if let Some(ref cached) = *cache
+            && let Some((key, alg)) = cached.keys.get(kid)
+        {
+            return Ok((key.clone(), *alg));
         }
 
         Err(JwtValidationError::KeyNotFound(kid.to_string()))
@@ -375,11 +375,11 @@ impl JwtValidator {
         // Skip the fetch inside refresh_interval so unknown-kid tokens cannot force unbounded refetches.
         {
             let cache = self.cached_jwks.read().await;
-            if let Some(ref cached) = *cache {
-                if cached.last_refresh_at.elapsed() < self.refresh_interval {
-                    debug!("JWKS refresh rate-limited, skipping");
-                    return Ok(());
-                }
+            if let Some(ref cached) = *cache
+                && cached.last_refresh_at.elapsed() < self.refresh_interval
+            {
+                debug!("JWKS refresh rate-limited, skipping");
+                return Ok(());
             }
         }
 
@@ -396,14 +396,14 @@ impl JwtValidator {
             }
             Err(err) => {
                 let cache = self.cached_jwks.read().await;
-                if let Some(ref cached) = *cache {
-                    if cached.last_refresh_at.elapsed() <= self.stale_window {
-                        warn!(
-                            "JWKS refresh failed ({err}); serving stale cache (age {:?}, within stale window)",
-                            cached.last_refresh_at.elapsed()
-                        );
-                        return Ok(());
-                    }
+                if let Some(ref cached) = *cache
+                    && cached.last_refresh_at.elapsed() <= self.stale_window
+                {
+                    warn!(
+                        "JWKS refresh failed ({err}); serving stale cache (age {:?}, within stale window)",
+                        cached.last_refresh_at.elapsed()
+                    );
+                    return Ok(());
                 }
                 Err(err)
             }

@@ -17,7 +17,7 @@
 //!
 //! ```toml
 //! [dependencies]
-//! turul-jwt-validator = "0.3"
+//! turul-jwt-validator = "0.4"
 //! tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 //! ```
 //!

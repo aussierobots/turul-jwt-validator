@@ -34,6 +34,8 @@ needs to verify bearer tokens against a JWKS endpoint.
   refresh interval, and automatic refetch on `kid` cache miss.
 - Audience and issuer claim enforcement.
 - Expiration (`exp`) validation.
+- Rejection of unknown critical header extensions (`crit`, RFC 7515) and of
+  unencoded payloads (`b64: false`, RFC 7797).
 - Extra-claims extraction via `serde_json::Value`.
 - Cross-check: the token's `alg` header must match the
   JWKS-advertised `alg` for the matching `kid`. This blocks
@@ -128,8 +130,11 @@ the pin once `cargo-zigbuild` announces 0.16 compatibility.
 
 ## Compatibility
 
-- **MSRV**: Rust 1.85 (`rust-version` in `Cargo.toml`).
+- **MSRV**: Rust 1.88 (`rust-version` in `Cargo.toml`).
 - **Edition**: 2024.
+- **`jsonwebtoken`**: 12. `with_algorithms` takes `jsonwebtoken::Algorithm`,
+  so a crate that calls it must depend on the same major version. See the
+  [0.4.0 migration steps](CHANGELOG.md#migrating-from-03x).
 - **Semver policy**: this is a `0.x` crate. Minor bumps (`0.1.x` →
   `0.2.0`) may introduce breaking changes; patch bumps are additive or
   bug-fix only.
