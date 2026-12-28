@@ -75,22 +75,26 @@ backend is a separate choice.
 
 `turul_http` needs Rust 1.94. Everything else stays at 1.88.
 
-### Missing crypto provider
+### Compatibility and stages
 
-`jsonwebtoken` panics when it needs a crypto provider and both of its backends are compiled
-in. Cargo's feature unification can cause that without any crate asking for both.
-`JwtValidator::validate` and the `detached` functions that sign or verify check first and
-return `CryptoProviderUnavailable`. The library does not choose a provider: that is the
-application's decision, and it is made once per process.
+New capability is added; nothing existing is replaced. `JwtValidator::new`, the default
+features, the `reqwest` transport and its behaviour do not change, and no consumer has to
+migrate. Retiring the `reqwest` transport is a separate, later decision, and needs evidence
+that no consumer depends on it.
+
+1. `JwksTransport`, `new_with_transport` and the `validator` feature. These need nothing
+   unpublished, so they can be released on their own.
+2. `TurulHttpTransport`. It stays on a branch until turul-http and turul-rt are on
+   crates.io. On `main` its path dependencies would make every checkout need the sibling
+   repositories, and would block every release of this crate.
 
 ## Consequences
 
 - Positive: authentication runs on turul-rt's native backend, with no `reqwest` and no
   Tokio runtime.
-- Negative: a checkout of this repository needs sibling checkouts of turul-http and
-  turul-rt to build. CI pins their revisions in `ci/`.
-- Negative: this crate cannot be published until turul-http, turul-rt and the crates they
-  need are on crates.io, because a published crate cannot have a path dependency.
+- Negative: a second transport to maintain and test for as long as both exist.
+- Negative: the integration branch needs sibling checkouts of turul-http and turul-rt,
+  with their revisions pinned in `ci/`.
 
 ## Gates
 
@@ -99,7 +103,7 @@ application's decision, and it is made once per process.
 - The existing `reqwest` tests pass unchanged.
 - `cargo tree -e normal` for `turul_http_aws_lc_rs` and `turul_http_rust_crypto`: no
   `reqwest`, and tokio with `sync` only.
-- `tests/crypto_provider.rs`, with both signature backends compiled in.
+- Existing consumers, gps-trust-auth included, build and pass their tests unchanged.
 
 ## Revision log
 
