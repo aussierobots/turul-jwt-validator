@@ -513,3 +513,70 @@ async fn missing_issuer_claim_rejected() {
         "Expected InvalidIssuer for missing iss, got: {err:?}"
     );
 }
+
+// =========================================================
+// Critical header extension → rejected (RFC 7515 §4.1.11)
+// =========================================================
+
+#[tokio::test]
+async fn critical_header_rejected() {
+    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
+    use turul_jwt_validator::JwtValidationError::{DecodingError, InvalidToken};
+
+    let (pem, jwks) = generate_rsa_keypair("key-crit");
+    let server = setup_jwks_server(&jwks).await;
+    let validator = JwtValidator::new(
+        format!("{}/{}", server.uri(), ".well-known/jwks.json"),
+        "test-audience",
+    );
+    let key = EncodingKey::from_rsa_pem(pem.as_bytes()).unwrap();
+    let claims = json!({
+        "sub": "user",
+        "aud": "test-audience",
+        "exp": now_epoch() + 3600,
+    });
+    // Signed from raw JSON: `jsonwebtoken::Header` cannot express a malformed `crit`.
+    let token = |crit: Option<serde_json::Value>| {
+        let mut header = json!({ "alg": "RS256", "typ": "JWT", "kid": "key-crit" });
+        if let Some(crit) = crit {
+            header["crit"] = crit;
+        }
+        let input = format!(
+            "{}.{}",
+            B64.encode(header.to_string()),
+            B64.encode(claims.to_string())
+        );
+        let sig = jsonwebtoken::crypto::sign(input.as_bytes(), &key, Algorithm::RS256).unwrap();
+        format!("{input}.{sig}")
+    };
+
+    // `null` names no extension; jsonwebtoken parses it as an absent `crit`.
+    for crit in [None, Some(json!(null))] {
+        let result = validator.validate(&token(crit.clone())).await;
+        assert!(result.is_ok(), "crit {crit:?}: {result:?}");
+    }
+
+    for crit in [json!(["unknown"]), json!(["b64"]), json!([])] {
+        let err = validator
+            .validate(&token(Some(crit.clone())))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, InvalidToken(_)), "crit {crit}: got {err:?}");
+    }
+
+    // Not an array of strings: header decoding fails.
+    for crit in [
+        json!("unknown"),
+        json!([1]),
+        json!([null]),
+        json!({ "unknown": 1 }),
+        json!(true),
+        json!(1),
+    ] {
+        let err = validator
+            .validate(&token(Some(crit.clone())))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DecodingError(_)), "crit {crit}: got {err:?}");
+    }
+}

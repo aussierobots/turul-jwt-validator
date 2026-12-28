@@ -1,8 +1,8 @@
 [package]
 name = "turul-jwt-validator"
-version = "0.3.6"
+version = "0.3.7"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.88"
 authors = ["Nick Hortovanyi <nick@aussierobots.com.au>"]
 license = "MIT OR Apache-2.0"
 description = "Generic JWT validator with JWKS caching and kid-miss refresh"

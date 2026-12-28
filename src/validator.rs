@@ -261,8 +261,8 @@ impl JwtValidator {
     ///   `kid` (`"default"` when absent) after the refresh.
     /// - [`UnsupportedAlgorithm`](JwtValidationError::UnsupportedAlgorithm) if the header
     ///   algorithm differs from the algorithm the JWKS key advertises.
-    /// - [`InvalidToken`](JwtValidationError::InvalidToken) if the signature is invalid or
-    ///   the token is malformed.
+    /// - [`InvalidToken`](JwtValidationError::InvalidToken) if the signature is invalid,
+    ///   the token is malformed, or the header has a `crit` array.
     /// - A required claim is missing. All required claims are checked together, in no fixed
     ///   order: [`InvalidToken`](JwtValidationError::InvalidToken) for `exp`,
     ///   [`InvalidAudience`](JwtValidationError::InvalidAudience) for `aud`, and
@@ -295,6 +295,14 @@ impl JwtValidator {
                 "Token uses {:?} but JWKS key '{kid}' advertises {:?}",
                 header.alg, jwks_alg
             )));
+        }
+
+        // jsonwebtoken 11 ignores `crit`. This crate implements no extension, so
+        // RFC 7515 §4.1.11 requires rejecting every token that names one.
+        if header.crit.is_some() {
+            return Err(JwtValidationError::InvalidToken(
+                "unsupported critical header extension".to_string(),
+            ));
         }
 
         let mut validation = Validation::new(header.alg);
