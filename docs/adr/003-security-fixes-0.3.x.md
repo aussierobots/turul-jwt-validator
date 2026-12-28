@@ -1,6 +1,6 @@
 # ADR-003: Security Fixes and the 0.3.x Line
 
-**Status**: Proposed (awaiting the maintainer's decision)
+**Status**: Accepted
 **Date**: 2026-12-29
 
 ## Context
@@ -21,19 +21,27 @@ if the JWKS holds a key whose `alg` is unsupported or inconsistent.
 
 Both can be fixed on 0.3.x without an API change, on `jsonwebtoken` 11.
 
-## Options
+## Decision
 
-- **A. No backport.** Fix in 0.4.0 only, and move consumers to it. A consumer that
-  stays on 0.3.x stays exposed.
-- **B. Release 0.3.7** with both fixes. `"0.3"` requirements receive it through
-  `cargo update`. Costs a maintenance branch and a second release. The JWKS change
-  could also stop a consumer whose issuer publishes a wrong `alg`, in a patch release.
+Release 0.3.7 from the `0.3.x` branch with the fix for defect 1 only.
 
-## Proposed decision
+- It rejects every token that has a `crit` header parameter, with `InvalidToken`. This
+  crate implements no critical extension. 0.4.0 differs in one case: it accepts
+  `crit: ["b64"]` with `b64: true`, which changes nothing about the token.
+- The public API is unchanged and `jsonwebtoken` stays on 11.
+- Defect 2 is fixed in 0.4.0 only. It has no known exploit, and in a patch release the
+  fix could stop consumers whose issuer publishes a wrong `alg`.
+- Actively maintained consumers move to 0.4.0. 0.3.7 is for users of already published
+  crates that require `"0.3"`, who receive it through `cargo update`.
 
-Option A, while every known consumer can move to 0.4.0. Choose B, at least for
-defect 1, if a consumer has to stay on 0.3.x or its issuer emits `crit`.
+Rejected: no backport. This is a published library, and its users' issuers are not known.
+
+## Gates
+
+- `critical_header_rejected` on the `0.3.x` branch: fails on 0.3.6, passes on 0.3.7.
+- All four feature configurations pass on the `0.3.x` branch.
 
 ## Revision log
 
-- 2026-12-29 — Proposed.
+- 2026-12-29 — Proposed, without a backport.
+- 2026-12-29 — Accepted, with a `crit`-only 0.3.7.
