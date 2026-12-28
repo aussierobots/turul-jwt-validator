@@ -1,6 +1,6 @@
 # ADR-002: Crate-Owned Algorithm Type and JWKS Algorithm Metadata
 
-**Status**: Proposed (Accepted when 0.4.0 is released)
+**Status**: Accepted
 **Date**: 2026-12-29
 
 ## Context
@@ -59,3 +59,4 @@ other keys in the set still load. Names are case-sensitive (RFC 7518 §3.1).
 ## Revision log
 
 - 2026-12-29 — Proposed. Implemented in 0.4.0.
+- 2026-12-29 — Accepted for release in 0.4.0.

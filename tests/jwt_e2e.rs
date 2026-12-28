@@ -631,6 +631,8 @@ async fn crit_and_b64_header_params_enforced() {
         json!({}),
         json!({ "b64": true }),
         json!({ "b64": true, "crit": ["b64"] }),
+        // Names no extension; jsonwebtoken parses it as an absent `crit`.
+        json!({ "crit": null }),
     ] {
         let result = validator.validate(&token(&params)).await;
         assert!(result.is_ok(), "{params} should be accepted: {result:?}");
