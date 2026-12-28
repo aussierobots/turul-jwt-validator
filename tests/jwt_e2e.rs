@@ -656,3 +656,105 @@ async fn crit_and_b64_header_params_enforced() {
         assert!(matches!(err, DecodingError(_)), "{params}: got {err:?}");
     }
 }
+
+// =========================================================
+// Every supported algorithm validates once allowed
+// =========================================================
+
+#[tokio::test]
+async fn opt_in_algorithms_validate_only_when_allowed() {
+    use p384::elliptic_curve::Generate;
+    use p384::pkcs8::EncodePrivateKey;
+    use turul_jwt_validator::Algorithm as Allowed;
+
+    let (rsa_pem, _) = generate_rsa_keypair("unused");
+    let ec_pem = p384::SecretKey::generate()
+        .to_pkcs8_pem(p384::pkcs8::LineEnding::LF)
+        .unwrap();
+    let rsa_key = EncodingKey::from_rsa_pem(rsa_pem.as_bytes()).unwrap();
+    let ec_key = EncodingKey::from_ec_pem(ec_pem.as_bytes()).unwrap();
+
+    for (alg, allowed, key) in [
+        (Algorithm::RS384, Allowed::RS384, &rsa_key),
+        (Algorithm::RS512, Allowed::RS512, &rsa_key),
+        (Algorithm::ES384, Allowed::ES384, &ec_key),
+    ] {
+        let mut jwk = jsonwebtoken::jwk::Jwk::from_encoding_key(key, alg).unwrap();
+        jwk.common.key_id = Some("key-opt-in".into());
+        let server = setup_jwks_server(&json!({ "keys": [jwk] })).await;
+        let uri = format!("{}/{}", server.uri(), ".well-known/jwks.json");
+
+        let mut header = Header::new(alg);
+        header.kid = Some("key-opt-in".into());
+        let claims = json!({ "sub": "user", "aud": "aud", "exp": now_epoch() + 3600 });
+        let token = jsonwebtoken::encode(&header, &claims, key).unwrap();
+
+        let err = JwtValidator::new(&uri, "aud")
+            .validate(&token)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                turul_jwt_validator::JwtValidationError::UnsupportedAlgorithm(_)
+            ),
+            "{alg:?} under the default allowlist: got {err:?}"
+        );
+
+        let result = JwtValidator::new(&uri, "aud")
+            .with_algorithms(vec![allowed])
+            .validate(&token)
+            .await;
+        assert!(result.is_ok(), "{alg:?} when allowed: {result:?}");
+    }
+}
+
+// =========================================================
+// JWKS `alg` metadata: absent → key-type default; unsupported or
+// inconsistent → the key is not used (RFC 8725 §3.1)
+// =========================================================
+
+#[tokio::test]
+async fn jwks_key_with_incompatible_alg_is_not_used() {
+    let claims = json!({ "sub": "user", "aud": "aud", "exp": now_epoch() + 3600 });
+    let (rsa_pem, rsa_jwks) = generate_rsa_keypair("key-alg");
+    let (ec_pem, ec_jwks) = generate_ec_keypair("key-alg");
+    let rsa_token = sign_token(&rsa_pem, "key-alg", &claims);
+    let ec_token = sign_ec_token(&ec_pem, "key-alg", &claims);
+
+    for (jwks, token, alg, usable) in [
+        (&rsa_jwks, &rsa_token, None, true),
+        (&rsa_jwks, &rsa_token, Some("PS256"), false),
+        (&rsa_jwks, &rsa_token, Some("RSA-OAEP"), false),
+        (&ec_jwks, &ec_token, None, true),
+        (&ec_jwks, &ec_token, Some("ES384"), false),
+    ] {
+        let mut jwks = jwks.clone();
+        match alg {
+            Some(alg) => jwks["keys"][0]["alg"] = json!(alg),
+            None => {
+                jwks["keys"][0].as_object_mut().unwrap().remove("alg");
+            }
+        }
+        let server = setup_jwks_server(&jwks).await;
+        let validator = JwtValidator::new(
+            format!("{}/{}", server.uri(), ".well-known/jwks.json"),
+            "aud",
+        );
+        let result = validator.validate(token).await;
+        if usable {
+            assert!(result.is_ok(), "alg {alg:?}: {result:?}");
+        } else {
+            assert!(
+                matches!(
+                    result,
+                    Err(turul_jwt_validator::JwtValidationError::JwksFetchError {
+                        kind: turul_jwt_validator::JwksFetchErrorKind::NoSigningKeys,
+                        ..
+                    })
+                ),
+                "alg {alg:?}: {result:?}"
+            );
+        }
+    }
+}

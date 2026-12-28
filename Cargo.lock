@@ -2231,6 +2231,7 @@ dependencies = [
  "base64 0.23.1",
  "jsonwebtoken",
  "p256",
+ "p384",
  "rand 0.10.5",
  "reqwest",
  "rsa 0.9.10",
