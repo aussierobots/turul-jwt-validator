@@ -17,7 +17,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Security:** `JwtValidator` rejects a signed token whose header names an unknown
   `crit` extension; 0.3.6 accepted it. A malformed `crit`, `b64: false` and a
   non-boolean `b64` are rejected too. These return `InvalidToken`, or
-  `DecodingError` when `crit` is not an array of strings. The `detached` API
+  `DecodingError` when `crit` is not an array of strings. `crit: null` names no
+  extension and is treated as absent. The `detached` API
   already rejected every `crit` and `b64`.
 
 - **Security:** a JWKS key whose `alg` is unsupported, or contradicts its `kty` or
@@ -46,6 +47,16 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
    key type and the algorithm it signs with. Otherwise the key is skipped, and
    validation fails with `KeyNotFound`, or `JwksFetchError` (`NoSigningKeys`) if no
    usable key is left.
+
+## [0.3.7] — 2026-12-29
+
+Released from the `0.3.x` branch (ADR-003).
+
+### Fixed
+
+- **Security:** `JwtValidator` rejects a signed token whose header has a `crit` array;
+  0.3.6 accepted it. No API change; `jsonwebtoken` stays on `11`.
+- `rust-version` corrected to 1.88.
 
 ## [0.3.6] — 2026-11-18
 
