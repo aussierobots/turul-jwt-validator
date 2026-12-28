@@ -4,6 +4,16 @@ All notable changes to this crate are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.7] — 2026-12-29
+
+### Fixed
+
+- **Security:** `JwtValidator` accepted a signed token whose header has a `crit`
+  parameter, without enforcing the extension it names. RFC 7515 §4.1.11 requires
+  rejecting it. Every token with `crit` now returns `InvalidToken`: this crate
+  implements no critical extension. No API change; `jsonwebtoken` stays on `11`.
+  Regression test: `critical_header_rejected`.
+
 ## [0.3.6] — 2026-11-18
 
 ### Changed

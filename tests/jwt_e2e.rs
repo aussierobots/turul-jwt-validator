@@ -513,3 +513,45 @@ async fn missing_issuer_claim_rejected() {
         "Expected InvalidIssuer for missing iss, got: {err:?}"
     );
 }
+
+// =========================================================
+// Critical header extension → rejected (RFC 7515 §4.1.11)
+// =========================================================
+
+#[tokio::test]
+async fn critical_header_rejected() {
+    let (pem, jwks) = generate_rsa_keypair("key-crit");
+    let server = setup_jwks_server(&jwks).await;
+    let validator = JwtValidator::new(
+        format!("{}/{}", server.uri(), ".well-known/jwks.json"),
+        "test-audience",
+    );
+    let key = EncodingKey::from_rsa_pem(pem.as_bytes()).unwrap();
+    let claims = json!({
+        "sub": "user",
+        "aud": "test-audience",
+        "exp": now_epoch() + 3600,
+    });
+    let token = |crit: Option<Vec<String>>| {
+        let mut header = Header::new(Algorithm::RS256);
+        header.kid = Some("key-crit".into());
+        header.crit = crit;
+        jsonwebtoken::encode(&header, &claims, &key).unwrap()
+    };
+
+    assert!(validator.validate(&token(None)).await.is_ok());
+
+    for crit in [vec!["unknown".to_string()], vec!["b64".to_string()], vec![]] {
+        let err = validator
+            .validate(&token(Some(crit.clone())))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                turul_jwt_validator::JwtValidationError::InvalidToken(_)
+            ),
+            "crit {crit:?}: got {err:?}"
+        );
+    }
+}
