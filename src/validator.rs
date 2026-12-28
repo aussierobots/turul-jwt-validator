@@ -80,6 +80,13 @@ pub enum JwtValidationError {
     /// The token header could not be decoded.
     #[error("Decoding error: {0}")]
     DecodingError(String),
+    /// jsonwebtoken has no crypto provider: both of its backends are compiled in, or
+    /// neither. Enable one, or call `CryptoProvider::install_default` at startup.
+    #[error(
+        "no jsonwebtoken crypto provider: enable exactly one crypto backend, or call \
+         CryptoProvider::install_default() at startup"
+    )]
+    CryptoProviderUnavailable,
 }
 
 /// Categorized cause of a JWKS fetch failure.
@@ -310,6 +317,8 @@ impl JwtValidator {
     ///
     /// Returns [`JwtValidationError`]:
     ///
+    /// - [`CryptoProviderUnavailable`](JwtValidationError::CryptoProviderUnavailable) if
+    ///   jsonwebtoken has no crypto provider.
     /// - [`DecodingError`](JwtValidationError::DecodingError) if the token header cannot be decoded.
     /// - [`UnsupportedAlgorithm`](JwtValidationError::UnsupportedAlgorithm) if the header
     ///   algorithm is not in the allowed set.
@@ -333,6 +342,10 @@ impl JwtValidator {
     /// - [`InvalidAudience`](JwtValidationError::InvalidAudience) if `aud` does not contain
     ///   the configured audience.
     pub async fn validate(&self, token: &str) -> Result<TokenClaims, JwtValidationError> {
+        if !crate::crypto_provider_available() {
+            return Err(JwtValidationError::CryptoProviderUnavailable);
+        }
+
         let header = decode_header(token)
             .map_err(|e| JwtValidationError::DecodingError(format!("Invalid JWT header: {e}")))?;
 

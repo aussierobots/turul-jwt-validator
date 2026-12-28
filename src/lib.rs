@@ -64,6 +64,17 @@
 //! - [Project page](https://aussierobots.com.au/turul-jwt.html) and the
 //!   [Turul family](https://aussierobots.com.au/turul.html).
 
+/// Whether jsonwebtoken has a crypto provider: exactly one backend is compiled in,
+/// or the application installed one. Without this check it panics when it needs one.
+#[cfg(any(
+    feature = "jwks",
+    feature = "detached_rust_crypto",
+    feature = "detached_aws_lc_rs"
+))]
+fn crypto_provider_available() -> bool {
+    jsonwebtoken::crypto::CryptoProvider::try_get_default().is_some()
+}
+
 #[cfg(feature = "jwks")]
 mod validator;
 #[cfg(feature = "jwks")]
