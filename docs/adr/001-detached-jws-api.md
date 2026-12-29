@@ -152,4 +152,4 @@ Each gate must pass with one backend enabled at a time.
 - 2026-12-29 — `jsonwebtoken` 11 → 12. Context facts re-verified against 12.0.0;
   no change to the detached API, its policy or its errors. Version 0.4.0.
 - 2026-12-29 — `CryptoProviderUnavailable` added: signing and verifying return it where
-  jsonwebtoken would panic. The compile guard stays. Version 0.4.1.
+  jsonwebtoken would panic. The compile guard stays. Version 0.4.2.

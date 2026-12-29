@@ -1,6 +1,6 @@
 # ADR-004: Runtime-Independent JWKS Transport
 
-**Status**: Proposed (Accepted when released)
+**Status**: Stage 1 Accepted (0.4.2); stage 2 Proposed
 **Date**: 2026-12-29
 **Requested by**: turul-a2a and turul-mcp-framework, which are moving to turul-rt and
 turul-http
@@ -110,8 +110,9 @@ that no consumer depends on it.
 - `tests/transport.rs`: the validator on a scripted transport with no runtime (stage 1).
 - `cargo tree -e normal` for `validator_aws_lc_rs` and `validator_rust_crypto`: no
   `reqwest`, and tokio with `sync` only.
-- Existing consumers, gps-trust-auth included, build and pass their tests unchanged.
+- Existing consumers build and pass their tests unchanged.
 
 ## Revision log
 
 - 2026-12-29 — Proposed.
+- 2026-12-29 — Stage 1 accepted for 0.4.2.
