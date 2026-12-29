@@ -270,10 +270,12 @@ impl JwtValidator {
     /// Replaces the set of algorithms a token may use.
     ///
     /// ```
+    /// # #[cfg(feature = "jwks")] {
     /// use turul_jwt_validator::{Algorithm, JwtValidator};
     ///
     /// let validator = JwtValidator::new("https://auth.example.com/jwks.json", "my-audience")
     ///     .with_algorithms(vec![Algorithm::RS256, Algorithm::ES384]);
+    /// # }
     /// ```
     pub fn with_algorithms(mut self, algorithms: Vec<Algorithm>) -> Self {
         self.allowed_algorithms = algorithms;
