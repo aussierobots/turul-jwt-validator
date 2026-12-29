@@ -68,6 +68,9 @@ redirects. Change that with `with_timeout`, `with_max_body_bytes`,
 `allow_loopback_http` and `new_with_extra_roots`. See the
 [example](integration/turul-http/examples/validate-token-native.rs).
 
+Its TLS always uses AWS-LC, which needs a C compiler. `validator_rust_crypto` changes only
+the backend that checks token signatures.
+
 A transport of your own decides TLS trust, accepted schemes,
 redirects, and time and size limits; everything else stays in `JwtValidator`.
 

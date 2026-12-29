@@ -25,7 +25,7 @@ validator_aws_lc_rs = ["validator", "jsonwebtoken/aws_lc_rs"]
 validator_rust_crypto = ["validator", "jsonwebtoken/rust_crypto"]
 ## The `jwks` feature: `validator` plus the default transport (reqwest and tokio's timer). Implied by `aws_lc_rs` and `rust_crypto`.
 jwks = ["validator", "dep:reqwest", "tokio/time"]
-## The `turul_http` feature: `TurulHttpTransport`, a transport for turul-rt's native and Tokio backends. Needs Rust 1.94.
+## The `turul_http` feature: `TurulHttpTransport`, a transport for turul-rt's native and Tokio backends. Needs Rust 1.94. Its TLS always uses AWS-LC, which needs a C compiler, even with `validator_rust_crypto`: that choice covers token signatures only.
 turul_http = ["validator", "dep:turul-http", "dep:turul-rt-core", "dep:rustls", "dep:rustls-platform-verifier"]
 ## The `aws_lc_rs` feature: AWS-LC crypto backend for jsonwebtoken (default).
 aws_lc_rs = ["jwks", "jsonwebtoken/aws_lc_rs"]
