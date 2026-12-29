@@ -54,6 +54,7 @@
 //! | `rust_crypto` | no | Pure-Rust crypto backend instead; use `default-features = false` |
 //! | `jwks` | via backends | [`JwtValidator`] (reqwest, tokio, tracing); implied by both backends |
 //! | `validator_aws_lc_rs`, `validator_rust_crypto` | no | [`JwtValidator`] with that backend and your own [`JwksTransport`], without reqwest or a Tokio runtime |
+//! | `turul_http` | no | `TurulHttpTransport`, for turul-rt's native and Tokio backends; needs Rust 1.94. Combine with a `validator_*` backend |
 //! | `detached_aws_lc_rs`, `detached_rust_crypto` | no | `detached` module with that backend, without reqwest or tokio |
 //!
 //! # Where next
@@ -78,10 +79,14 @@ fn crypto_provider_available() -> bool {
 
 #[cfg(feature = "validator")]
 mod transport;
+#[cfg(feature = "turul_http")]
+mod turul_http;
 #[cfg(feature = "validator")]
 mod validator;
 #[cfg(feature = "validator")]
 pub use transport::{JwksResponse, JwksTransport, TransportFuture};
+#[cfg(feature = "turul_http")]
+pub use turul_http::TurulHttpTransport;
 #[cfg(feature = "validator")]
 pub use validator::*;
 

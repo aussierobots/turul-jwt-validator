@@ -1,3 +1,6 @@
+[workspace]
+members = ["integration/turul-http"]
+
 [package]
 name = "turul-jwt-validator"
 version = "0.4.2"
@@ -22,6 +25,8 @@ validator_aws_lc_rs = ["validator", "jsonwebtoken/aws_lc_rs"]
 validator_rust_crypto = ["validator", "jsonwebtoken/rust_crypto"]
 ## The `jwks` feature: `validator` plus the default transport (reqwest and tokio's timer). Implied by `aws_lc_rs` and `rust_crypto`.
 jwks = ["validator", "dep:reqwest", "tokio/time"]
+## The `turul_http` feature: `TurulHttpTransport`, a transport for turul-rt's native and Tokio backends. Needs Rust 1.94.
+turul_http = ["validator", "dep:turul-http", "dep:turul-rt-core", "dep:rustls", "dep:rustls-platform-verifier"]
 ## The `aws_lc_rs` feature: AWS-LC crypto backend for jsonwebtoken (default).
 aws_lc_rs = ["jwks", "jsonwebtoken/aws_lc_rs"]
 ## The `rust_crypto` feature: pure-Rust (RustCrypto) crypto backend for jsonwebtoken, as an
@@ -48,6 +53,11 @@ tracing = { version = "0.1", optional = true }
 thiserror = "2.0"
 p256 = { version = "0.14", default-features = false, features = ["arithmetic"], optional = true }
 base64 = { version = "0.23", optional = true }
+# From sibling checkouts until they are on crates.io; CI pins their revisions in ci/.
+turul-http = { path = "../turul-http/crates/turul-http", version = "0.0.1", features = ["hyper", "tls"], optional = true }
+turul-rt-core = { path = "../turul-rt/crates/turul-rt-core", version = "0.0.1", optional = true }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"], optional = true }
+rustls-platform-verifier = { version = "0.7", optional = true }
 
 [[test]]
 name = "jwt_e2e"

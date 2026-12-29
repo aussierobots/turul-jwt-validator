@@ -1,0 +1,19 @@
+[package]
+name = "turul-http-integration"
+description = "Tests and an example of TurulHttpTransport. A package of its own because turul-rt needs a newer Rust than turul-jwt-validator does."
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+turul-jwt-validator = { path = "../..", default-features = false, features = ["turul_http", "aws_lc_rs"] }
+turul-rt = { path = "../../../turul-rt/crates/turul-rt", features = ["native", "tokio"] }
+
+[dev-dependencies]
+jsonwebtoken = { version = "12", default-features = false, features = ["use_pem"] }
+p256 = { version = "0.14", features = ["pem", "pkcs8"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "aws_lc_rs"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde_json = "1"
