@@ -57,7 +57,9 @@ jobs:
           for f in validator_aws_lc_rs validator_rust_crypto turul_http,validator_aws_lc_rs turul_http,validator_rust_crypto; do
             tree=$(cargo tree --locked -e normal --no-default-features --features $f --prefix none -f '{p} [{f}]')
             if grep -E '^reqwest ' <<<"$tree"; then exit 1; fi
-            test "$(grep -E '^tokio ' <<<"$tree" | grep -oE '\[.*\]' | sort -u)" = "[sync]"
+            # tokio's `default` feature is empty; hyper turns it on.
+            grep -qE '^tokio .*\[(default,)?sync\]' <<<"$tree"
+            if grep -E '^tokio ' <<<"$tree" | grep -vE '\[(default,)?sync\]'; then exit 1; fi
           done
 
   turul-http:
