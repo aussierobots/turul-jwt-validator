@@ -44,6 +44,19 @@ needs to verify bearer tokens against a JWKS endpoint.
   skipped. A key with no `alg` gets the default for its type: `RS256` for RSA,
   `ES256` for P-256, `ES384` for P-384.
 
+### Without Tokio or reqwest (opt-in)
+
+`JwtValidator::new` fetches with `reqwest` and needs a running Tokio runtime. To run on
+another runtime, implement `JwksTransport` (one GET and a timer) and pass it to
+`JwtValidator::new_with_transport`. Select a backend that leaves `reqwest` out:
+
+```toml
+turul-jwt-validator = { version = "0.4.2", default-features = false, features = ["validator_aws_lc_rs"] }
+```
+
+Or use `validator_rust_crypto`. Your transport decides TLS trust, accepted schemes,
+redirects, and time and size limits; everything else stays in `JwtValidator`.
+
 ### Resilience (opt-in)
 
 These are off by default — existing behavior is unchanged unless you

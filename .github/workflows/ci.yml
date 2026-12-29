@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        feature: [aws_lc_rs, rust_crypto, detached_aws_lc_rs, detached_rust_crypto]
+        feature: [aws_lc_rs, rust_crypto, detached_aws_lc_rs, detached_rust_crypto, validator_aws_lc_rs, validator_rust_crypto]
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install "$MSRV" --profile minimal --component clippy
@@ -32,6 +32,18 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup toolchain install "$MSRV" --profile minimal
       - run: cargo "+$MSRV" test --locked --features aws_lc_rs,rust_crypto --test crypto_provider
+
+  no-runtime:
+    name: no reqwest, tokio sync only
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for f in validator_aws_lc_rs validator_rust_crypto; do
+            tree=$(cargo tree --locked -e normal --no-default-features --features $f --prefix none -f '{p} [{f}]')
+            if grep -E '^reqwest ' <<<"$tree"; then exit 1; fi
+            test "$(grep -E '^tokio ' <<<"$tree" | grep -oE '\[.*\]' | sort -u)" = "[sync]"
+          done
 
   lint:
     name: fmt and docs

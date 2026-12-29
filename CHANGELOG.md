@@ -4,7 +4,18 @@ All notable changes to this crate are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.4.1] — 2026-12-29
+## [0.4.2] — 2026-12-29
+
+0.4.1 was not published; its fix is included here.
+
+### Added
+
+- `JwtValidator::new_with_transport` and the `JwksTransport` trait: supply the JWKS
+  fetch and the timer yourself, so that no Tokio runtime is needed (ADR-004). Rate
+  limits, retries, the retry ceiling, caching and key checks stay in `JwtValidator`.
+- Features `validator_aws_lc_rs` and `validator_rust_crypto`: `JwtValidator` without
+  `reqwest`. `JwtValidator::new`, the default features and the `reqwest` transport are
+  unchanged.
 
 ### Fixed
 

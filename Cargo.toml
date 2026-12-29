@@ -1,6 +1,6 @@
 [package]
 name = "turul-jwt-validator"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2024"
 rust-version = "1.88"
 authors = ["Nick Hortovanyi <nick@aussierobots.com.au>"]
@@ -14,8 +14,14 @@ documentation = "https://docs.rs/turul-jwt-validator"
 
 [features]
 default = ["aws_lc_rs"]
-## The `jwks` feature: `JwtValidator` and its JWKS fetching (reqwest, tokio, tracing). Implied by `aws_lc_rs` and `rust_crypto`.
-jwks = ["dep:reqwest", "dep:tokio", "dep:tracing"]
+## The `validator` feature: `JwtValidator` and the `JwksTransport` interface. No reqwest, and no Tokio runtime needed: of tokio it uses only `sync`.
+validator = ["dep:tokio", "dep:tracing"]
+## The `validator_aws_lc_rs` feature: `validator` with the AWS-LC crypto backend.
+validator_aws_lc_rs = ["validator", "jsonwebtoken/aws_lc_rs"]
+## The `validator_rust_crypto` feature: `validator` with the RustCrypto backend.
+validator_rust_crypto = ["validator", "jsonwebtoken/rust_crypto"]
+## The `jwks` feature: `validator` plus the default transport (reqwest and tokio's timer). Implied by `aws_lc_rs` and `rust_crypto`.
+jwks = ["validator", "dep:reqwest", "tokio/time"]
 ## The `aws_lc_rs` feature: AWS-LC crypto backend for jsonwebtoken (default).
 aws_lc_rs = ["jwks", "jsonwebtoken/aws_lc_rs"]
 ## The `rust_crypto` feature: pure-Rust (RustCrypto) crypto backend for jsonwebtoken, as an
@@ -37,7 +43,7 @@ jsonwebtoken = { version = "12", default-features = false, features = ["use_pem"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"], optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-tokio = { version = "1", features = ["sync", "time"], optional = true }
+tokio = { version = "1", default-features = false, features = ["sync"], optional = true }
 tracing = { version = "0.1", optional = true }
 thiserror = "2.0"
 p256 = { version = "0.14", default-features = false, features = ["arithmetic"], optional = true }
@@ -50,6 +56,10 @@ required-features = ["jwks"]
 [[test]]
 name = "jwks_resilience"
 required-features = ["jwks"]
+
+[[test]]
+name = "transport"
+required-features = ["validator"]
 
 [[example]]
 name = "validate-token"
