@@ -4,6 +4,15 @@ All notable changes to this crate are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `TurulHttpTransport` (feature `turul_http`, Rust 1.94): a ready-made transport for
+  turul-rt's native and Tokio backends. Accepts `https` only, with an option for
+  loopback `http`; 10 s and 1 MiB limits, both configurable; follows no redirects.
+- `JwksFetchErrorKind::ResponseTooLarge`.
+
 ## [0.4.2] — 2026-12-29
 
 0.4.1 was not published; its fix is included here.
@@ -13,10 +22,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `JwtValidator::new_with_transport` and the `JwksTransport` trait: supply the JWKS
   fetch and the timer yourself, so that no Tokio runtime is needed (ADR-004). Rate
   limits, retries, the retry ceiling, caching and key checks stay in `JwtValidator`.
-- `TurulHttpTransport` (feature `turul_http`, Rust 1.94): a ready-made transport for
-  turul-rt's native and Tokio backends. Accepts `https` only, with an option for
-  loopback `http`; 10 s and 1 MiB limits, both configurable; follows no redirects.
-- `JwksFetchErrorKind::ResponseTooLarge`.
 - Features `validator_aws_lc_rs` and `validator_rust_crypto`: `JwtValidator` without
   `reqwest`. `JwtValidator::new`, the default features and the `reqwest` transport are
   unchanged.
