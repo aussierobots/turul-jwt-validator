@@ -37,20 +37,25 @@ The trait names only this crate's types and `std` types, for the reason in ADR-0
 | Transport | Feature | Runtime |
 |---|---|---|
 | private, over `reqwest` and `tokio::time` | `jwks` | Tokio |
-| `TurulHttpTransport` | `turul_http` | the current turul-rt runtime, native or Tokio |
+| `TurulHttpTransport` | `turul_http` | the turul-rt runtime its sockets belong to, native or Tokio |
 
 `JwtValidator::new` keeps the first. `JwtValidator::new_with_transport` takes any.
 
 `TurulHttpTransport` is the one turul-http integration for both frameworks. It lives here,
-so that turul-http has no JWT dependency and no framework writes an adapter. It finds the
-runtime when a fetch starts, so a validator can be built before the runtime starts. Outside
-a turul-rt runtime a fetch returns an error; it does not panic.
+so that turul-http has no JWT dependency and no framework writes an adapter.
+
+The application passes its sockets, for example `Net::current()?`, as anything that
+implements `turul_rt_core::net::Connect`. The transport takes the runtime from them. It
+does not look up a current runtime: a library may depend on turul-rt-core but not on the
+turul-rt facade (turul-rt ADR-013 D1), and a handler polled by another host has no current
+runtime. This puts one turul-rt-core trait in the public API, behind the `turul_http`
+feature only; it is the exception to ADR-002's reasoning.
 
 ### Defaults of `TurulHttpTransport`
 
 | Setting | Default | Override |
 |---|---|---|
-| Scheme | `https` only | `allow_http` |
+| Scheme | `https` only | `allow_loopback_http`, for loopback hosts only |
 | Time for one fetch, body included | 10 s | `with_timeout` |
 | Body size | 1 MiB | `with_max_body_bytes` |
 | Trusted roots | the platform's verifier | `with_extra_root` adds one |
@@ -70,8 +75,8 @@ backend is a separate choice.
 - `jwks`: `validator` plus the `reqwest` transport. `aws_lc_rs` and `rust_crypto` still
   imply it, so existing builds do not change.
 - `turul_http`: `validator` plus `TurulHttpTransport`.
-- `turul_http_aws_lc_rs`, `turul_http_rust_crypto`: `turul_http` plus a signature backend,
-  without `reqwest`.
+- `validator_aws_lc_rs`, `validator_rust_crypto`: `validator` plus a signature backend,
+  without `reqwest`. Combine one with `turul_http`.
 
 `turul_http` needs Rust 1.94. Everything else stays at 1.88.
 
@@ -100,8 +105,10 @@ that no consumer depends on it.
 
 - Fetching, caching, retries, the ceiling, cancellation, size and time limits, `http`
   refusal, and TLS trust, on the native and the Tokio backend.
-- The existing `reqwest` tests pass unchanged.
-- `cargo tree -e normal` for `turul_http_aws_lc_rs` and `turul_http_rust_crypto`: no
+- The existing `reqwest` tests pass unchanged. `JwtValidator::new` also works inside
+  turul-rt's Tokio backend (stage 2).
+- `tests/transport.rs`: the validator on a scripted transport with no runtime (stage 1).
+- `cargo tree -e normal` for `validator_aws_lc_rs` and `validator_rust_crypto`: no
   `reqwest`, and tokio with `sync` only.
 - Existing consumers, gps-trust-auth included, build and pass their tests unchanged.
 

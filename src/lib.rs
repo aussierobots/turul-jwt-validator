@@ -53,6 +53,7 @@
 //! | `aws_lc_rs` | yes | AWS-LC crypto backend for `jsonwebtoken` |
 //! | `rust_crypto` | no | Pure-Rust crypto backend instead; use `default-features = false` |
 //! | `jwks` | via backends | [`JwtValidator`] (reqwest, tokio, tracing); implied by both backends |
+//! | `validator_aws_lc_rs`, `validator_rust_crypto` | no | [`JwtValidator`] with that backend and your own [`JwksTransport`], without reqwest or a Tokio runtime |
 //! | `detached_aws_lc_rs`, `detached_rust_crypto` | no | `detached` module with that backend, without reqwest or tokio |
 //!
 //! # Where next
@@ -67,7 +68,7 @@
 /// Whether jsonwebtoken has a crypto provider: exactly one backend is compiled in,
 /// or the application installed one. Without this check it panics when it needs one.
 #[cfg(any(
-    feature = "jwks",
+    feature = "validator",
     feature = "detached_rust_crypto",
     feature = "detached_aws_lc_rs"
 ))]
@@ -75,9 +76,13 @@ fn crypto_provider_available() -> bool {
     jsonwebtoken::crypto::CryptoProvider::try_get_default().is_some()
 }
 
-#[cfg(feature = "jwks")]
+#[cfg(feature = "validator")]
+mod transport;
+#[cfg(feature = "validator")]
 mod validator;
-#[cfg(feature = "jwks")]
+#[cfg(feature = "validator")]
+pub use transport::{JwksResponse, JwksTransport, TransportFuture};
+#[cfg(feature = "validator")]
 pub use validator::*;
 
 // jsonwebtoken panics at runtime when both of its crypto backends are on. This

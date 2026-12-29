@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 use tracing::{debug, warn};
 
+use crate::transport::{JwksTransport, until};
+
 /// Signature algorithms [`JwtValidator`] can verify.
 ///
 /// Symmetric (HMAC) algorithms are absent by design: a JWKS publishes public keys.
@@ -136,7 +138,7 @@ pub struct TokenClaims {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct JwksResponse {
+struct JwksDocument {
     keys: Vec<JwkKey>,
 }
 
@@ -215,7 +217,7 @@ pub struct JwtValidator {
     stale_window: Duration,
     retry: Option<RetryConfig>,
     max_age: Option<Duration>,
-    http_client: reqwest::Client,
+    transport: Box<dyn JwksTransport>,
 }
 
 impl JwtValidator {
@@ -229,7 +231,22 @@ impl JwtValidator {
     ///
     /// Panics if `reqwest` cannot initialize its TLS backend or load the system
     /// resolver configuration, as `reqwest::Client::new` does.
+    ///
+    /// Fetches with `reqwest`, so [`validate`](Self::validate) must run on a Tokio
+    /// runtime. [`new_with_transport`](Self::new_with_transport) has no such need.
+    #[cfg(feature = "jwks")]
     pub fn new(jwks_uri: impl Into<String>, audience: impl Into<String>) -> Self {
+        let transport = crate::transport::ReqwestTransport(reqwest::Client::new());
+        Self::new_with_transport(jwks_uri, audience, transport)
+    }
+
+    /// Creates a validator like `JwtValidator::new`, with the same defaults, that
+    /// fetches and sleeps through `transport`.
+    pub fn new_with_transport(
+        jwks_uri: impl Into<String>,
+        audience: impl Into<String>,
+        transport: impl JwksTransport,
+    ) -> Self {
         Self {
             jwks_uri: jwks_uri.into(),
             cached_jwks: RwLock::new(None),
@@ -240,7 +257,7 @@ impl JwtValidator {
             stale_window: Duration::ZERO,
             retry: None,
             max_age: None,
-            http_client: reqwest::Client::new(),
+            transport: Box::new(transport),
         }
     }
 
@@ -492,13 +509,17 @@ impl JwtValidator {
             return self.fetch_jwks_with_retry_inner(retry).await;
         }
 
-        match tokio::time::timeout(ceiling, self.fetch_jwks_with_retry_inner(retry)).await {
-            Ok(result) => result,
-            Err(_) => Err(JwtValidationError::JwksFetchError {
+        until(
+            self.fetch_jwks_with_retry_inner(retry),
+            self.transport.sleep(ceiling),
+        )
+        .await
+        .unwrap_or_else(|| {
+            Err(JwtValidationError::JwksFetchError {
                 kind: JwksFetchErrorKind::Timeout,
                 message: format!("JWKS fetch timed out after {ceiling:?}"),
-            }),
-        }
+            })
+        })
     }
 
     /// Runs the retry loop: up to `retry.attempts` calls to `fetch_jwks_once`,
@@ -513,7 +534,7 @@ impl JwtValidator {
 
         for attempt in 0..retry.attempts {
             if attempt > 0 {
-                tokio::time::sleep(delay).await;
+                self.transport.sleep(delay).await;
                 delay = delay.saturating_mul(2);
             }
             match self.fetch_jwks_once().await {
@@ -533,32 +554,21 @@ impl JwtValidator {
     async fn fetch_jwks_once(
         &self,
     ) -> Result<HashMap<String, (DecodingKey, Algorithm)>, JwtValidationError> {
-        let response = self
-            .http_client
-            .get(&self.jwks_uri)
-            .send()
-            .await
-            .map_err(|e| JwtValidationError::JwksFetchError {
-                kind: JwksFetchErrorKind::Transport,
-                message: e.to_string(),
-            })?;
+        let response = self.transport.fetch(&self.jwks_uri).await?;
 
-        let status = response.status();
-        if !status.is_success() {
+        if !(200..300).contains(&response.status) {
             return Err(JwtValidationError::JwksFetchError {
-                kind: JwksFetchErrorKind::HttpStatus(status.as_u16()),
-                message: format!("JWKS endpoint returned HTTP {}", status.as_u16()),
+                kind: JwksFetchErrorKind::HttpStatus(response.status),
+                message: format!("JWKS endpoint returned HTTP {}", response.status),
             });
         }
 
-        let jwks: JwksResponse =
-            response
-                .json()
-                .await
-                .map_err(|e| JwtValidationError::JwksFetchError {
-                    kind: JwksFetchErrorKind::InvalidJson,
-                    message: format!("Invalid JWKS JSON: {e}"),
-                })?;
+        let jwks: JwksDocument = serde_json::from_slice(&response.body).map_err(|e| {
+            JwtValidationError::JwksFetchError {
+                kind: JwksFetchErrorKind::InvalidJson,
+                message: format!("Invalid JWKS JSON: {e}"),
+            }
+        })?;
 
         let mut keys = HashMap::new();
 
@@ -719,6 +729,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "jwks")]
     #[test]
     fn validator_builder_api() {
         let _validator =
