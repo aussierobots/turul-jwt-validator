@@ -54,7 +54,24 @@ another runtime, implement `JwksTransport` (one GET and a timer) and pass it to
 turul-jwt-validator = { version = "0.4.2", default-features = false, features = ["validator_aws_lc_rs"] }
 ```
 
-Or use `validator_rust_crypto`. Your transport decides TLS trust, accepted schemes,
+Or use `validator_rust_crypto`. On [turul-rt](https://github.com/aussierobots/turul-rt),
+add the feature `turul_http` (Rust 1.94) and use the transport it provides, on the native
+or the Tokio backend:
+
+```rust
+let transport = TurulHttpTransport::new(Net::current()?)?;
+let validator = JwtValidator::new_with_transport(jwks_uri, audience, transport);
+```
+
+It accepts `https` only, takes at most 10 seconds and 1 MiB per fetch, and follows no
+redirects. Change that with `with_timeout`, `with_max_body_bytes`,
+`allow_loopback_http` and `new_with_extra_roots`. See the
+[example](integration/turul-http/examples/validate-token-native.rs).
+
+Its TLS always uses AWS-LC, which needs a C compiler. `validator_rust_crypto` changes only
+the backend that checks token signatures.
+
+A transport of your own decides TLS trust, accepted schemes,
 redirects, and time and size limits; everything else stays in `JwtValidator`.
 
 ### Resilience (opt-in)

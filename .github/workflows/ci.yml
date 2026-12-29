@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# turul-http and turul-rt are sibling path dependencies until they are on crates.io, so
+# every job checks the three out side by side, those two at the revisions in ci/.
+defaults:
+  run:
+    working-directory: turul-jwt-validator
+
 env:
   MSRV: "1.88.0"
 
@@ -21,6 +27,9 @@ jobs:
         feature: [aws_lc_rs, rust_crypto, detached_aws_lc_rs, detached_rust_crypto, validator_aws_lc_rs, validator_rust_crypto]
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: turul-jwt-validator
+      - run: ci/checkout-siblings.sh
       - run: rustup toolchain install "$MSRV" --profile minimal --component clippy
       - run: cargo "+$MSRV" test --locked --no-default-features --features ${{ matrix.feature }}
       - run: cargo "+$MSRV" clippy --locked --all-targets --no-default-features --features ${{ matrix.feature }} -- -D warnings
@@ -30,6 +39,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: turul-jwt-validator
+      - run: ci/checkout-siblings.sh
       - run: rustup toolchain install "$MSRV" --profile minimal
       - run: cargo "+$MSRV" test --locked --features aws_lc_rs,rust_crypto --test crypto_provider
 
@@ -38,18 +50,46 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: turul-jwt-validator
+      - run: ci/checkout-siblings.sh
       - run: |
-          for f in validator_aws_lc_rs validator_rust_crypto; do
+          for f in validator_aws_lc_rs validator_rust_crypto turul_http,validator_aws_lc_rs turul_http,validator_rust_crypto; do
             tree=$(cargo tree --locked -e normal --no-default-features --features $f --prefix none -f '{p} [{f}]')
             if grep -E '^reqwest ' <<<"$tree"; then exit 1; fi
-            test "$(grep -E '^tokio ' <<<"$tree" | grep -oE '\[.*\]' | sort -u)" = "[sync]"
+            # tokio's `default` feature is empty; hyper turns it on.
+            grep -qE '^tokio .*\[(default,)?sync\]' <<<"$tree"
+            if grep -E '^tokio ' <<<"$tree" | grep -vE '\[(default,)?sync\]'; then exit 1; fi
           done
+
+  turul-http:
+    name: turul-http transport (Rust 1.94, native and Tokio)
+    runs-on: ubuntu-latest
+    env:
+      RUST: "1.94.0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: turul-jwt-validator
+      - run: ci/checkout-siblings.sh
+      - run: rustup toolchain install "$RUST" --profile minimal --component clippy --component rustfmt
+      - run: cargo "+$RUST" fmt -p turul-http-integration --check
+      - run: cargo "+$RUST" test --locked -p turul-http-integration
+      - run: cargo "+$RUST" clippy --locked -p turul-http-integration --all-targets -- -D warnings
+      - run: cargo "+$RUST" test --locked --no-default-features --features turul_http,validator_rust_crypto
+      - run: cargo "+$RUST" clippy --locked --all-targets --no-default-features --features turul_http,validator_rust_crypto -- -D warnings
+      - run: cargo "+$RUST" doc --locked --no-deps --no-default-features --features turul_http,validator_aws_lc_rs
+        env:
+          RUSTDOCFLAGS: -D warnings
 
   lint:
     name: fmt and docs
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: turul-jwt-validator
+      - run: ci/checkout-siblings.sh
       - run: rustup toolchain install "$MSRV" --profile minimal --component rustfmt
       - run: cargo "+$MSRV" fmt --check
       - run: cargo "+$MSRV" doc --locked --no-deps --no-default-features --features aws_lc_rs,detached_aws_lc_rs

@@ -109,6 +109,8 @@ pub enum JwksFetchErrorKind {
     InvalidJson,
     /// The JWKS parsed but contained no usable signing keys.
     NoSigningKeys,
+    /// The response body was larger than the transport accepts.
+    ResponseTooLarge,
 }
 
 /// Validated token claims extracted from a JWT.
