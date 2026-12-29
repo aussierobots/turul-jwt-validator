@@ -25,6 +25,14 @@ jobs:
       - run: cargo "+$MSRV" test --locked --no-default-features --features ${{ matrix.feature }}
       - run: cargo "+$MSRV" clippy --locked --all-targets --no-default-features --features ${{ matrix.feature }} -- -D warnings
 
+  crypto-provider:
+    name: both crypto backends
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install "$MSRV" --profile minimal
+      - run: cargo "+$MSRV" test --locked --features aws_lc_rs,rust_crypto --test crypto_provider
+
   lint:
     name: fmt and docs
     runs-on: ubuntu-latest

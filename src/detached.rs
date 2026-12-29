@@ -97,6 +97,13 @@ pub enum DetachedJwsError {
     /// The signature is not 64 bytes or does not verify.
     #[error("signature invalid")]
     SignatureInvalid,
+    /// jsonwebtoken has no crypto provider: both of its backends are compiled in, or
+    /// neither. Enable one, or call `CryptoProvider::install_default` at startup.
+    #[error(
+        "no jsonwebtoken crypto provider: enable exactly one crypto backend, or call \
+         CryptoProvider::install_default() at startup"
+    )]
+    CryptoProviderUnavailable,
 }
 
 /// Holds a validated P-256 public key, constructible only via [`check_public_jwk`].
@@ -177,6 +184,9 @@ fn verify_raw(
         .map_err(|_| DetachedJwsError::Malformed)?;
     if sig.len() != 64 {
         return Err(DetachedJwsError::SignatureInvalid);
+    }
+    if !crate::crypto_provider_available() {
+        return Err(DetachedJwsError::CryptoProviderUnavailable);
     }
     match crypto::verify(sig_b64, signing_input, &key.0, Algorithm::ES256) {
         Ok(true) => Ok(()),
@@ -269,7 +279,8 @@ pub fn inspect_detached(
 /// Returns every error of [`inspect_detached`], in the same order, then
 /// [`DetachedJwsError::Malformed`] if the signature segment is not base64url,
 /// then [`DetachedJwsError::SignatureInvalid`] if the signature is not 64 bytes
-/// or does not verify over the header and `payload`.
+/// or does not verify over the header and `payload`. Before verifying, returns
+/// [`DetachedJwsError::CryptoProviderUnavailable`] if jsonwebtoken has no crypto provider.
 pub fn verify_detached(
     detached: &str,
     payload: &[u8],
@@ -293,7 +304,8 @@ struct SignHeader<'a> {
 ///
 /// # Errors
 ///
-/// Returns [`DetachedJwsError::InvalidHeader`] if the header cannot be
+/// Returns [`DetachedJwsError::CryptoProviderUnavailable`] if jsonwebtoken has no
+/// crypto provider, [`DetachedJwsError::InvalidHeader`] if the header cannot be
 /// serialized, then [`DetachedJwsError::InvalidSigningKey`] if `pkcs8_der`
 /// cannot produce an ES256 signature.
 pub fn sign_detached_es256(
@@ -302,6 +314,9 @@ pub fn sign_detached_es256(
     kid: &str,
     payload: &[u8],
 ) -> Result<String, DetachedJwsError> {
+    if !crate::crypto_provider_available() {
+        return Err(DetachedJwsError::CryptoProviderUnavailable);
+    }
     let header = SignHeader {
         alg: "ES256",
         typ,

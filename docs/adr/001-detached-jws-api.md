@@ -71,7 +71,7 @@ Gate 4 is re-pointed to
 - `DetachedJwsError` — one variant per rule: `Malformed`, `InvalidHeader`,
   `TypMismatch`, `AlgNone`, `AlgNotAllowed`, `B64Present`, `CritPresent`,
   `ForbiddenParam(String)`, `InvalidJwk(String)`, `InvalidSigningKey`,
-  `SignatureInvalid`.
+  `SignatureInvalid`, `CryptoProviderUnavailable`.
 
 Only `inspect_detached`, `verify_detached` and `sign_detached_es256` parse a
 detached JWS; only `verify_detached` and `sign_detached_es256` build or check a
@@ -151,3 +151,5 @@ Each gate must pass with one backend enabled at a time.
   re-review found no defects. Released as 0.3.4.
 - 2026-12-29 — `jsonwebtoken` 11 → 12. Context facts re-verified against 12.0.0;
   no change to the detached API, its policy or its errors. Version 0.4.0.
+- 2026-12-29 — `CryptoProviderUnavailable` added: signing and verifying return it where
+  jsonwebtoken would panic. The compile guard stays. Version 0.4.1.

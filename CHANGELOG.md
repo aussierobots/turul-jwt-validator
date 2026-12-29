@@ -4,6 +4,17 @@ All notable changes to this crate are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] — 2026-12-29
+
+### Fixed
+
+- `JwtValidator::validate` and the `detached` functions that sign or verify return the
+  new `CryptoProviderUnavailable` error where `jsonwebtoken` panicked: when both of its
+  crypto backends are compiled in, for example because two dependencies each enable
+  one, and no provider is installed. To fix such a build, enable one backend, or call
+  `jsonwebtoken`'s `CryptoProvider::install_default()` at startup. Builds with one
+  backend are unaffected.
+
 ## [0.4.0] — 2026-12-29
 
 ### Changed
